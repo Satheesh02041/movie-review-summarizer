@@ -10,7 +10,7 @@ import useReviewStore from '../store/reviewStore'
 const PIPELINE_STAGES = [
   { label: 'Uploading & Parsing', emoji: '📂' },
   { label: 'Preparing Reviews', emoji: '📝' },
-  { label: 'AI Analysis (Groq)', emoji: '🤖' },
+  { label: 'AI Analysis', emoji: '🤖' },
   { label: 'Complete', emoji: '🎉' },
 ]
 
@@ -341,13 +341,12 @@ export default function UploadPage() {
                   return (
                     <div
                       key={stage.label}
-                      className={`flex items-center justify-between p-2.5 rounded-xl border transition-all duration-300 ${
-                        isActive
-                          ? 'border-cinema-gold/30 bg-cinema-gold/5 text-cinema-gold shadow-[0_4px_12px_rgba(180,83,9,0.05)] scale-[1.01]'
-                          : isCompleted
+                      className={`flex items-center justify-between p-2.5 rounded-xl border transition-all duration-300 ${isActive
+                        ? 'border-cinema-gold/30 bg-cinema-gold/5 text-cinema-gold shadow-[0_4px_12px_rgba(180,83,9,0.05)] scale-[1.01]'
+                        : isCompleted
                           ? 'border-emerald-500/20 bg-emerald-500/5 text-emerald-700 opacity-95'
                           : 'border-cinema-border/40 text-cinema-muted/50 opacity-50'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center gap-3">
                         <span className="text-lg">{stage.emoji}</span>
@@ -419,11 +418,10 @@ export default function UploadPage() {
                       role="tab"
                       aria-selected={activeTab === tab.id}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                        activeTab === tab.id
-                          ? 'bg-cinema-gold text-white shadow-sm'
-                          : 'text-cinema-muted hover:text-cinema-text hover:bg-stone-500/5'
-                      }`}
+                      className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all ${activeTab === tab.id
+                        ? 'bg-cinema-gold text-white shadow-sm'
+                        : 'text-cinema-muted hover:text-cinema-text hover:bg-stone-500/5'
+                        }`}
                     >
                       <Icon className="w-4 h-4" />
                       <span className="hidden sm:inline">{tab.label}</span>
@@ -435,8 +433,8 @@ export default function UploadPage() {
               {/* Dataset Selection Panel */}
               {activeTab === 'dataset' && (
                 <div className="animate-fade-in-up space-y-3">
-                  <DatasetSelector 
-                    onDatasetSelected={handleDatasetSelected} 
+                  <DatasetSelector
+                    onDatasetSelected={handleDatasetSelected}
                     onDropdownOpenChange={setIsDatasetDropdownOpen}
                   />
                   <p className="text-cinema-muted text-xs text-center mt-2">
