@@ -1,81 +1,85 @@
 """
 Step 8 — Spoiler Detector (Novel Contribution)
-Rule-based detection of spoiler-containing reviews.
-Reviews with spoiler content are flagged and excluded from summary.
+Context-aware Transformer-based spoiler classification using Hugging Face.
 """
-import re
+import os
 from typing import List, Tuple
 
-# Core spoiler keywords and phrases
-SPOILER_KEYWORDS = [
-    # Plot reveals
-    "dies", "dead", "killed", "murder", "murderer", "killer",
-    "ending", "end of the movie", "final scene", "last scene",
-    "twist", "plot twist", "surprise ending",
-    "climax", "revelation", "reveal", "revealed",
-    "secret identity", "true identity", "turns out to be",
-    "actually is", "was actually", "it was",
-    "survivor", "survives", "survived",
-    "villain is", "hero is", "traitor",
-    # Relationship reveals
-    "gets married", "breaks up", "divorces",
-    "pregnant", "baby", "dies in the end",
-    # Common spoiler phrases
-    "spoiler", "spoilers ahead", "spoiler alert",
-    "don't want to spoil", "won't spoil",
-    "i won't give away", "without giving away",
-    # Outcome reveals
-    "wins", "loses the battle", "defeats",
-    "the real", "the truth is", "we find out",
-    "it turns out",
-]
+# Configurable defaults
+MODEL_NAME = os.getenv("SPOILER_MODEL_NAME", "eesuan/imdb-spoiler-distilbert")
+THRESHOLD = float(os.getenv("SPOILER_THRESHOLD", "0.35"))
 
-# Compile patterns (case-insensitive)
-SPOILER_PATTERNS = [re.compile(r"\b" + re.escape(kw) + r"\b", re.IGNORECASE)
-                    for kw in SPOILER_KEYWORDS]
+_classifier = None
 
-# Explicit spoiler markers
-EXPLICIT_MARKERS = re.compile(
-    r"\b(spoiler|spoilers|spoiler alert|plot spoiler)\b",
-    re.IGNORECASE,
-)
+def get_classifier():
+    """Lazily load the Hugging Face text classification pipeline."""
+    global _classifier
+    if _classifier is None:
+        from transformers import pipeline
+        _classifier = pipeline("text-classification", model=MODEL_NAME)
+    return _classifier
+
+
+def detect_spoilers_batch(texts: List[str]) -> List[Tuple[bool, List[str]]]:
+    """
+    Detect spoilers for a batch of reviews using context-aware transformer.
+    Returns a list of (is_spoiler, confidence_info) tuples.
+    """
+    if not texts:
+        return []
+
+    try:
+        classifier = get_classifier()
+        results = classifier(texts)
+    except Exception as e:
+        # Fallback if model loading fails
+        return [(False, [f"error: {str(e)}"]) for _ in texts]
+
+    outputs = []
+    for res in results:
+        label = res.get("label", "NON-SPOILER")
+        score = res.get("score", 0.0)
+
+        # Map to spoiler probability
+        if label == "SPOILER":
+            prob = score
+        else:
+            prob = 1.0 - score
+
+        is_spoiler = prob >= THRESHOLD
+        info = [f"prob: {prob:.3f}", f"model: {MODEL_NAME}"]
+        outputs.append((is_spoiler, info))
+
+    return outputs
 
 
 def detect_spoiler(text: str) -> Tuple[bool, List[str]]:
     """
     Detect if a review contains spoilers.
-    Returns (is_spoiler, matched_keywords).
+    Returns (is_spoiler, confidence_info).
     """
-    matched = []
-
-    # Check explicit markers first (high confidence)
-    if EXPLICIT_MARKERS.search(text):
-        return True, ["spoiler marker found"]
-
-    # Check keyword patterns
-    for kw, pattern in zip(SPOILER_KEYWORDS, SPOILER_PATTERNS):
-        if pattern.search(text):
-            matched.append(kw)
-
-    # Threshold: 2+ matches = spoiler (reduces false positives)
-    is_spoiler = len(matched) >= 2
-
-    return is_spoiler, matched
+    results = detect_spoilers_batch([text])
+    return results[0] if results else (False, ["empty input"])
 
 
 def filter_spoilers(reviews: List[str]) -> Tuple[List[str], List[str], int]:
     """
-    Separate clean reviews from spoiler reviews.
+    Separate clean reviews from spoiler reviews using batch prediction.
     Returns (clean_reviews, spoiler_reviews, spoiler_count).
     """
+    if not reviews:
+        return [], [], 0
+
+    batch_results = detect_spoilers_batch(reviews)
+
     clean = []
     spoilers = []
 
-    for review in reviews:
-        is_spoiler, _ = detect_spoiler(review)
+    for review, (is_spoiler, _) in zip(reviews, batch_results):
         if is_spoiler:
             spoilers.append(review)
         else:
             clean.append(review)
 
     return clean, spoilers, len(spoilers)
+

@@ -20,7 +20,7 @@ from typing import Dict, Any, List, Optional
 from pathlib import Path
 
 import pandas as pd
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
@@ -217,9 +217,15 @@ def run_pipeline(job_id: str, reviews: list, lang: str = "en"):
         verdict = groq_result.get("watch_recommendation_verdict", "MIXED")
         VERDICT_EMOJI = {"WATCH": "🎬", "SKIP": "⚠️", "MIXED": "🤔"}
 
+        default_aspect_summary = {
+            "good_aspects": {"text": f"Highly positive reviews highlighting key aspects like {', '.join(aspects_list[:3]) or 'acting, story'}.", "count": pos, "percentage": pct(pos)},
+            "neutral_aspects": {"text": f"Balanced reviews discussing general points like {', '.join(aspects_list[3:5]) or 'pacing'}.", "count": neu, "percentage": pct(neu)},
+            "bad_aspects": {"text": f"Negative reviews criticizing specific flaws or shortcomings.", "count": neg, "percentage": pct(neg)}
+        }
+
         structured = {
             "ai_analysis": {
-                "summary": {},
+                "summary": default_aspect_summary,
                 "stats": {
                     "total_reviews": total,
                     "positive_count": pos,
@@ -231,7 +237,7 @@ def run_pipeline(job_id: str, reviews: list, lang: str = "en"):
                 },
             },
             "heuristic_analysis": {
-                "summary": {},
+                "summary": default_aspect_summary,
                 "stats": {
                     "total_reviews": total,
                     "positive_count": pos,

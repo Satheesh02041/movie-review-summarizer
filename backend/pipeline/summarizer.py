@@ -33,8 +33,23 @@ def summarize_with_groq(reviews: List[str], target_lang_code: str = "en") -> dic
     }
     target_lang_name = LANG_NAMES.get(target_lang_code, "English")
 
-    # Slice to max 150 reviews, truncate each to 350 chars to stay within token limits
-    sampled = [r[:350] for r in reviews[:150] if r.strip()]
+    # Slice to stay within Groq TPM/payload limits (max 50 reviews, ~15,000 characters total)
+    max_total_chars = 15000
+    current_chars = 0
+    sampled = []
+    for r in reviews:
+        r = r.strip()
+        if not r:
+            continue
+        # Truncate single review to 300 characters
+        truncated = r[:300]
+        if current_chars + len(truncated) > max_total_chars:
+            break
+        sampled.append(truncated)
+        current_chars += len(truncated)
+        if len(sampled) >= 50:
+            break
+
     reviews_text = "\n".join(f"- {r}" for r in sampled)
 
     prompt = f"""You are an expert multilingual movie critic AI.
@@ -103,10 +118,14 @@ CRITICAL: Write all text values (`concise_summary`, `watch_recommendation_label`
 
     url = "https://api.groq.com/openai/v1/chat/completions"
 
-    with httpx.Client(timeout=30.0) as client:
-        response = client.post(url, json=payload, headers=headers)
-        response.raise_for_status()
-        res_data = response.json()
+    try:
+        with httpx.Client(timeout=30.0) as client:
+            response = client.post(url, json=payload, headers=headers)
+            response.raise_for_status()
+            res_data = response.json()
+    except httpx.HTTPStatusError as e:
+        print(f"Groq API Error Response: {e.response.text}")
+        raise ValueError(f"Groq API Error ({e.response.status_code}): {e.response.text}") from e
 
     content_str = res_data["choices"][0]["message"]["content"]
     parsed = json.loads(content_str)
